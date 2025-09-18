@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestion des Étudiants et Notes</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f4;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+        }
+        .section {
+            background: #fff;
+            padding: 20px;
+            margin-bottom: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        .form-group .error {
+            color: red;
+            font-size: 0.9em;
+            margin-top: 5px;
+        }
+        .button {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            color: #fff;
+        }
+        .button.primary {
+            background-color: #007bff;
+        }
+        .button.primary:hover {
+            background-color: #0056b3;
+        }
+        .button.edit {
+            background-color: #ffc107;
+        }
+        .button.edit:hover {
+            background-color: #e0a800;
+        }
+        .button.delete {
+            background-color: #dc3545;
+        }
+        .button.delete:hover {
+            background-color: #c82333;
+        }
+        .table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+        .table th, .table td {
+            padding: 10px;
+            text-align: left;
+            border-bottom: 1px solid #eee;
+        }
+        .table th {
+            background-color: #f8f9fa;
+            font-weight: bold;
+        }
+        .table td.actions {
+            display: flex;
+            gap: 10px;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>Gestion des Étudiants et Notes</h1>
+
+    <!-- Student Form -->
+    <div class="section">
+        <h2 id="etudiant-title">Ajouter un Étudiant</h2>
+        <form id="etudiant-form">
+            <div class="form-group">
+                <label for="nom">Nom</label>
+                <input type="text" id="nom" name="nom">
+                <div id="nom-error" class="error"></div>
+            </div>
+            <div class="form-group">
+                <label for="prenom">Prénom</label>
+                <input type="text" id="prenom" name="prenom">
+                <div id="prenom-error" class="error"></div>
+            </div>
+            <div class="form-group">
+                <label for="matricule">Matricule</label>
+                <input type="text" id="matricule" name="matricule">
+                <div id="matricule-error" class="error"></div>
+            </div>
+            <button type="submit" class="button primary">Ajouter</button>
+        </form>
+    </div>
+
+    <!-- Grade Form -->
+    <div class="section">
+        <h2 id="note-title">Ajouter une Note</h2>
+        <form id="note-form">
+            <div class="form-group">
+                <label for="matiere">Matière</label>
+                <input type="text" id="matiere" name="matiere">
+                <div id="matiere-error" class="error"></div>
+            </div>
+            <div class="form-group">
+                <label for="valeur">Valeur (0-20)</label>
+                <input type="number" id="valeur" name="valeur" step="0.1">
+                <div id="valeur-error" class="error"></div>
+            </div>
+            <div class="form-group">
+                <label for="etudiantId">Étudiant</label>
+                <select id="etudiantId" name="etudiantId">
+                    <option value="">Sélectionner un étudiant</option>
+                </select>
+                <div id="etudiantId-error" class="error"></div>
+            </div>
+            <button type="submit" class="button primary">Ajouter</button>
+        </form>
+    </div>
+
+    <!-- Student List -->
+    <div class="section">
+        <h2>Liste des Étudiants</h2>
+        <table class="table">
+            <thead>
+            <tr>
+                <th>Nom</th>
+                <th>Prénom</th>
+                <th>Matricule</th>
+                <th>Actions</th>
+            </tr>
+            </thead>
+            <tbody id="etudiant-list"></tbody>
+        </table>
+    </div>
+
+    <!-- Grade List -->
+    <div class="section">
+        <h2>Liste des Notes</h2>
+        <table class="table">
+            <thead>
+            <tr>
+                <th>Matière</th>
+                <th>Valeur</th>
+                <th>Étudiant</th>
+                <th>Actions</th>
+            </tr>
+            </thead>
+            <tbody id="note-list"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    const etudiantForm = document.getElementById('etudiant-form');
+    const noteForm = document.getElementById('note-form');
+    const etudiantList = document.getElementById('etudiant-list');
+    const noteList = document.getElementById('note-list');
+    let editingEtudiantId = null;
+    let editingNoteId = null;
+
+
+    function showMessage(text, isError = false) {
+        alert(text);
+    }
+
+
+    async function fetchEtudiants() {
+        try {
+            const response = await fetch('/etudiants');
+            if (!response.ok) {
+                throw new Error(`HTTP error! Status: ${response.status}`);
+            }
+            const data = await response.json();
+            etudiantList.innerHTML = '';
+            const etudiantSelect = document.getElementById('etudiantId');
+            etudiantSelect.innerHTML = '<option value="">Sélectionner un étudiant</option>';
+            data.forEach(etudiant => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${etudiant.nom}</td>
+                    <td>${etudiant.prenom}</td>
+                    <td>${etudiant.matricule}</td>
+                    <td class="actions">
+                        <button class="button edit" onclick="editEtudiant(${etudiant.id}, '${etudiant.nom}', '${etudiant.prenom}', '${etudiant.matricule}')">Modifier</button>
+                        <button class="button delete" onclick="deleteEtudiant(${etudiant.id})">Supprimer</button>
+                    </td>
+                `;
+                etudiantList.appendChild(tr);
+                const option = document.createElement('option');
+                option.value = etudiant.id;
+                option.textContent = `${etudiant.nom} ${etudiant.prenom} (${etudiant.matricule})`;
+                etudiantSelect.appendChild(option);
+            });
+        } catch (error) {
+            showMessage('Erreur lors de la récupération des étudiants: ' + error.message, true);
+        }
+    }
+
+
+    async function fetchNotes() {
+        try {
+            const response = await fetch('/notes');
+            if (!response.ok) {
+                throw new Error(`HTTP error! Status: ${response.status}`);
+            }
+            const data = await response.json();
+            noteList.innerHTML = '';
+            data.forEach(note => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${note.matiere}</td>
+                    <td>${note.valeur}</td>
+                    <td>${note.etudiant ? `${note.etudiant.nom} ${note.etudiant.prenom}` : 'Étudiant supprimé'}</td>
+                    <td class="actions">
+                        <button class="button edit" onclick="editNote(${note.id}, '${note.matiere}', ${note.valeur}, ${note.etudiant ? note.etudiant.id : ''})">Modifier</button>
+                        <button class="button delete" onclick="deleteNote(${note.id})">Supprimer</button>
+                    </td>
+                `;
+                noteList.appendChild(tr);
+            });
+        } catch (error) {
+            showMessage('Erreur lors de la récupération des notes: ' + error.message, true);
+        }
+    }
+
+
+    function validateEtudiant() {
+        const nom = document.getElementById('nom').value;
+        const prenom = document.getElementById('prenom').value;
+        const matricule = document.getElementById('matricule').value;
+        const errors = {};
+
+        if (!nom) errors.nom = 'Le nom est obligatoire';
+        if (!prenom) errors.prenom = 'Le prénom est obligatoire';
+        if (!matricule) {
+            errors.matricule = 'Le matricule est obligatoire';
+        } else if (matricule.length < 4 || matricule.length > 5) {
+            errors.matricule = 'Le matricule doit contenir entre 4 et 5 caractères';
+        }
+
+        document.getElementById('nom-error').textContent = errors.nom || '';
+        document.getElementById('prenom-error').textContent = errors.prenom || '';
+        document.getElementById('matricule-error').textContent = errors.matricule || '';
+
+        return Object.keys(errors).length === 0;
+    }
+
+
+    function validateNote() {
+        const matiere = document.getElementById('matiere').value;
+        const valeur = document.getElementById('valeur').value;
+        const etudiantId = document.getElementById('etudiantId').value;
+        const errors = {};
+
+        if (!matiere) errors.matiere = 'La matière est obligatoire';
+        if (matiere.length > 30) errors.matiere = 'La matière ne doit pas dépasser 30 caractères';
+        if (!valeur) {
+            errors.valeur = 'La valeur est obligatoire';
+        } else {
+            const val = parseFloat(valeur);
+            if (val < 0) errors.valeur = 'La note ne peut pas être négative';
+            if (val > 20) errors.valeur = 'La note ne peut pas dépasser 20';
+        }
+        if (!etudiantId) errors.etudiantId = 'Veuillez sélectionner un étudiant';
+
+        document.getElementById('matiere-error').textContent = errors.matiere || '';
+        document.getElementById('valeur-error').textContent = errors.valeur || '';
+        document.getElementById('etudiantId-error').textContent = errors.etudiantId || '';
+
+        return Object.keys(errors).length === 0;
+    }
+
+
+    etudiantForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!validateEtudiant()) return;
+
+        const etudiant = {
+            nom: document.getElementById('nom').value,
+            prenom: document.getElementById('prenom').value,
+            matricule: document.getElementById('matricule').value
+        };
+
+        try {
+            const url = editingEtudiantId ? `/etudiants/${editingEtudiantId}` : '/etudiants';
+            const method = editingEtudiantId ? 'PUT' : 'POST';
+            const response = await fetch(url, {
+                method,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(etudiant)
+            });
+
+            if (response.ok) {
+                showMessage(editingEtudiantId ? 'Étudiant modifié avec succès' : 'Étudiant ajouté avec succès');
+                etudiantForm.reset();
+                document.getElementById('etudiant-title').textContent = 'Ajouter un Étudiant';
+                editingEtudiantId = null;
+                await fetchEtudiants();
+            } else {
+                showMessage('Erreur lors de la sauvegarde de l\'étudiant', true);
+            }
+        } catch (error) {
+            showMessage('Erreur lors de la sauvegarde de l\'étudiant: ' + error.message, true);
+        }
+    });
+
+
+    noteForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!validateNote()) return;
+
+        const note = {
+            matiere: document.getElementById('matiere').value,
+            valeur: parseFloat(document.getElementById('valeur').value),
+            etudiant: { id: document.getElementById('etudiantId').value }
+        };
+
+        try {
+            const url = editingNoteId ? `/notes/${editingNoteId}` : '/notes';
+            const method = editingNoteId ? 'PUT' : 'POST';
+            const response = await fetch(url, {
+                method,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(note)
+            });
+
+            if (response.ok) {
+                showMessage(editingNoteId ? 'Note modifiée avec succès' : 'Note ajoutée avec succès');
+                noteForm.reset();
+                document.getElementById('note-title').textContent = 'Ajouter une Note';
+                editingNoteId = null;
+                await fetchNotes();
+            } else {
+                showMessage('Erreur lors de la sauvegarde de la note', true);
+            }
+        } catch (error) {
+            showMessage('Erreur lors de la sauvegarde de la note: ' + error.message, true);
+        }
+    });
+
+
+    window.editEtudiant = function(id, nom, prenom, matricule) {
+        document.getElementById('nom').value = nom;
+        document.getElementById('prenom').value = prenom;
+        document.getElementById('matricule').value = matricule;
+        document.getElementById('etudiant-title').textContent = 'Modifier un Étudiant';
+        editingEtudiantId = id;
+    };
+
+
+    window.editNote = function(id, matiere, valeur, etudiantId) {
+        document.getElementById('matiere').value = matiere;
+        document.getElementById('valeur').value = valeur;
+        document.getElementById('etudiantId').value = etudiantId;
+        document.getElementById('note-title').textContent = 'Modifier une Note';
+        editingNoteId = id;
+    };
+
+
+    window.deleteEtudiant = async function(id) {
+        try {
+            const response = await fetch(`/etudiants/${id}`, { method: 'DELETE' });
+            if (!response.ok) {
+                throw new Error(`HTTP error! Status: ${response.status}`);
+            }
+            noteList.innerHTML = ''; // Clear grades table immediately
+            showMessage('Étudiant supprimé avec succès');
+            await fetchEtudiants(); // Refresh student list
+            await fetchNotes(); // Refresh grades list
+        } catch (error) {
+            showMessage('Erreur lors de la suppression de l\'étudiant: ' + error.message, true);
+        }
+    };
+
+
+    window.deleteNote = async function(id) {
+        try {
+            const response = await fetch(`/notes/${id}`, { method: 'DELETE' });
+            if (!response.ok) {
+                throw new Error(`HTTP error! Status: ${response.status}`);
+            }
+            showMessage('Note supprimée avec succès');
+            await fetchNotes();
+        } catch (error) {
+            showMessage('Erreur lors de la suppression de la note: ' + error.message, true);
+        }
+    };
+
+
+    fetchEtudiants();
+    fetchNotes();
+</script>
+</body>
+</html>
